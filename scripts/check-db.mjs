@@ -10,7 +10,12 @@ const { rows } = await client.query(
           current_user as "user"`
 )
 const info = rows[0]
-console.log(`postgres ${info.version} — ${info.user}@${info.database}`)
+
+// Host and port are the half that says WHICH server answered. A local install
+// and a container answer the same way otherwise, and pointing the tests at the
+// wrong one is a silent failure, not a loud one.
+const { hostname, port } = new URL(DATABASE_URL)
+console.log(`postgres ${info.version} — ${info.user}@${hostname}:${port}/${info.database}`)
 if (info.version_num < 130000) {
   console.error('needs postgres 13+: pg_current_xact_id()/pg_snapshot_xmin() do not exist before that')
   process.exitCode = 1
