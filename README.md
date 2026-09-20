@@ -1,4 +1,4 @@
-# pg-sync
+?# pg-sync
 
 A change-feed cursor for Postgres that does not lose rows.
 
@@ -34,12 +34,12 @@ does not.
 ✔ paging with a limit neither skips nor replays across transaction boundaries
 ```
 
-The first test passes by *proving the loss* — it asserts the row is gone. That
+The first test passes by _proving the loss_ — it asserts the row is gone. That
 assertion is not vacuous: run the same interleaving through the correct `pull()`
 and it fails, because the late row is delivered after all.
 
 Substituting one call for the other is not a one-line edit, though. The correct
-pull returns *nothing at all* while the late transaction is still open, so the
+pull returns _nothing at all_ while the late transaction is still open, so the
 reader has to advance its cursor the way a real client would rather than assume
 the first page is non-empty. That difference is the whole point, and the second
 test is what pins it down.
@@ -73,7 +73,7 @@ and, in practice, never does.
 ## What it costs
 
 **One long-running transaction holds the watermark down for every reader.**
-While transaction A is open, the correct pull delivers *nothing at all* — not
+While transaction A is open, the correct pull delivers _nothing at all_ — not
 even rows committed after A started. The reader falls behind; it never goes
 wrong.
 
@@ -138,13 +138,3 @@ Two boundaries hold everywhere, and everything else is negotiable:
 
 Get those two right and the same core runs on Node, in a browser, and on a
 device. Get them wrong and no directory layout saves you.
-
-## What is here today
-
-Phase 0 only: the cursor, and the proof that it is the right one.
-
-Not here yet: the client, the push path, conflict resolution, attachments,
-partial replication. The interesting one is conflict resolution — per-record
-last-write-wins destroys concurrent edits to different fields, per-field
-last-write-wins still breaks counters (`2 + 1 = 2`), and only operation-based
-merge gets `incr +2` and `incr +1` to add up.
