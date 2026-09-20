@@ -1,8 +1,8 @@
-?# pg-sync
+# pg-sync
 
 A change-feed cursor for Postgres that does not lose rows.
 
-## The bug this exists to prevent
+## What goes wrong
 
 Almost every hand-rolled sync engine paginates its changelog on a
 `bigserial`. Here is what that costs:
@@ -25,24 +25,22 @@ cursor that survives it.
 
 ## The test
 
-Both tests run the exact same interleaving. One strategy loses a row; the other
-does not.
+Both strategies run the same interleaving. One loses a row; the other does not.
 
 ```
-✔ seq cursor drops the row from the long-running transaction
-✔ (xid, seq) cursor with the xmin watermark loses nothing
-✔ paging with a limit neither skips nor replays across transaction boundaries
+✔ seq cursor drops the row from the long-running transaction (63.8ms)
+✔ (xid, seq) cursor with the xmin watermark loses nothing (38.3ms)
+✔ paging with a limit neither skips nor replays across transaction boundaries (38.2ms)
 ```
 
-The first test passes by _proving the loss_ — it asserts the row is gone. That
-assertion is not vacuous: run the same interleaving through the correct `pull()`
-and it fails, because the late row is delivered after all.
+No sleeps, no retries, no polling. The interleaving is orchestrated across three
+explicit connections — never a pool, which would take the ordering decision away
+— so the race is decided rather than hoped for. That is what makes this a
+regression test instead of a demo that reproduces when it feels like it.
 
-Substituting one call for the other is not a one-line edit, though. The correct
-pull returns _nothing at all_ while the late transaction is still open, so the
-reader has to advance its cursor the way a real client would rather than assume
-the first page is non-empty. That difference is the whole point, and the second
-test is what pins it down.
+The first test passes by *proving the loss*: it asserts the row is gone. The
+second asserts that same row arrives, on the same interleaving, through the
+correct pull. Five more tests run the cursor arithmetic with no database at all.
 
 ## The fix
 
@@ -88,7 +86,7 @@ holding a transaction open on the same cluster.
 
 ## Running it
 
-Needs Postgres 13+. `pg_current_xact_id()` and `pg_snapshot_xmin()` do not exist
+Needs Postgres 13+: `pg_current_xact_id()` and `pg_snapshot_xmin()` do not exist
 before that, and their 32-bit predecessors wrap around.
 
 ```bash
@@ -98,25 +96,15 @@ npm run db:migrate
 npm test
 ```
 
-That path needs no configuration. The container publishes on **5433**, not
-5432, so it cannot collide with a Postgres already installed on the host — a
-collision there would quietly point the tests at the wrong server, or migrate
-the schema into it.
+No configuration required. The container publishes on **5433**, not 5432, so it
+cannot collide with a Postgres already installed on the host — a collision there
+would quietly point the tests at the wrong server, or migrate the schema into it.
 
-Against an existing server instead, copy `.env.example` to `.env` and point
-`DATABASE_URL` at it. Node reads the file natively, so there is no dotenv
-dependency and no flag to remember:
-
-```bash
-cp .env.example .env   # then edit it
-npm run db:check       # confirms the server is reachable and new enough
-```
-
-An exported `DATABASE_URL=... npm test` still wins over the file, for one-offs.
-
-Use a database nothing else is writing to. `npm test` truncates
-`sync_changelog`, and an unrelated open transaction will hold the watermark
-down and fail the suite.
+To run against an existing server instead, copy `.env.example` to `.env` and set
+`DATABASE_URL`; `npm run db:check` reports exactly which server answered. Point
+it at a database nothing else is writing to: `npm test` truncates
+`sync_changelog`, and an unrelated open transaction holds the watermark down and
+fails the suite.
 
 ## Layout
 
