@@ -1,0 +1,20 @@
+# Postgres 13+ is required: pg_current_xact_id() and pg_snapshot_xmin() do not
+# exist before that, and the 32-bit predecessors wrap around.
+services:
+  db:
+    image: postgres:17
+    container_name: syncpg
+    environment:
+      POSTGRES_PASSWORD: postgres
+    # Published on 5433, not 5432: a machine with a local Postgres install
+    # already holds 5432, and a silent collision here would point the tests at
+    # the wrong server — or, worse, migrate the schema into it.
+    ports:
+      - "5433:5432"
+    # `docker compose up -d --wait` blocks on this, so migrating right after
+    # `up` is deterministic rather than a race against initdb.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 40
