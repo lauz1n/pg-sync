@@ -1,6 +1,37 @@
 # pg-sync
 
-A change-feed cursor for Postgres that does not lose rows.
+A change feed for Postgres that keeps other apps up to date. An app asks what
+changed since last time and gets every row, even the ones that commit late.
+
+Use it when something keeps its own copy of your data: a mobile app that works
+offline, a search index, a cache.
+
+## How to use it
+
+Log each change in the same transaction that makes it:
+
+```js
+await client.query("begin");
+await client.query("update jobs set status = 'done' where id = $1", [jobId]);
+await append(client, {
+  entity: "job",
+  entityId: jobId,
+  op: "update",
+  payload: { status: "done" },
+});
+await client.query("commit");
+```
+
+Then ask for everything after the last position. Start from `"0:0"`:
+
+```js
+const cursor = decode(position);
+const rows = await pull(client, { cursor, limit: 500 });
+position = encode(advance(cursor, rows));
+```
+
+This is a personal project and it isn't on npm. To try it, copy `src/` and
+`db/schema.sql` into yours.
 
 ## What goes wrong
 
